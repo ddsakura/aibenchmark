@@ -1,0 +1,24 @@
+{
+  "prompts": [
+    {
+      "name": "short_qa",
+      "prompt": "用繁體中文用三點說明：為什麼本地 LLM benchmark 要分開量測 prompt processing 與 token generation？",
+      "max_tokens": 160
+    },
+    {
+      "name": "reasoning",
+      "prompt": "A train leaves Taipei at 80 km/h. Another leaves Kaohsiung at 70 km/h. The cities are 350 km apart. Explain step by step when they meet.",
+      "max_tokens": 220
+    },
+    {
+      "name": "coding",
+      "prompt": "Write a Python function that returns the top 5 most frequent words in a string. Include a tiny example.",
+      "max_tokens": 260
+    },
+    {
+      "name": "long_context",
+      "prompt": "Summarize the following policy into 5 bullets, then list 3 risks. Policy: Employees may use local AI tools for confidential work only when models run fully on device, logs are disabled, and generated outputs are reviewed before use. Employees may use local AI tools for confidential work only when models run fully on device, logs are disabled, and generated outputs are reviewed before use. Employees may use local AI tools for confidential work only when models run fully on device, logs are disabled, and generated outputs are reviewed before use. Employees may use local AI tools for confidential work only when models run fully on device, logs are disabled, and generated outputs are reviewed before use. Employees may use local AI tools for confidential work only when models run fully on device, logs are disabled, and generated outputs are reviewed before use. Employees may use local AI tools for confidential work only when models run fully on device, logs are disabled, and generated outputs are reviewed before use. Employees may use local AI tools for confidential work only when models run fully on device, logs are disabled, and generated outputs are reviewed before use. Employees may use local AI tools for confidential work only when models run fully on device, logs are disabled, and generated outputs are reviewed before use. Employees may use local AI tools for confidential work only when models run fully on device, logs are disabled, and generated outputs are reviewed before use. Employees may use local AI tools for confidential work only when models run fully on device, logs are disabled, and generated outputs are reviewed before use.",
+      "max_tokens": 240
+    }
+  ]
+}

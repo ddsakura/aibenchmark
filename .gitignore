@@ -1,0 +1,7 @@
+# Keep benchmark CSVs in git so machines can sync comparable results.
+results/*.jsonl
+results/**/*.jsonl
+__pycache__/
+*.pyc
+.DS_Store
+normalize_results.py
