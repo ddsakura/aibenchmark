@@ -160,11 +160,11 @@ def run_ollama(spec: RunSpec, prompt: str, max_tokens: int, timeout: int) -> dic
 
 
 def openai_delta_text(delta: dict[str, Any]) -> str:
-    for key in ["content", "reasoning_content", "reasoning", "thinking"]:
-        value = delta.get(key)
-        if isinstance(value, str) and value:
-            return value
-    return ""
+    return "".join(
+        value
+        for key in ["content", "reasoning_content", "reasoning", "thinking"]
+        if isinstance((value := delta.get(key)), str) and value
+    )
 
 
 def run_openai_compatible(spec: RunSpec, prompt: str, max_tokens: int, timeout: int) -> dict[str, Any]:
@@ -335,7 +335,7 @@ def main() -> int:
         }
         base_url = default_base_urls[args.provider]
     api_key = args.api_key
-    if not api_key:
+    if not api_key and args.provider == "omlx":
         for env_name in [name.strip() for name in args.api_key_env.split(",") if name.strip()]:
             api_key = os.environ.get(env_name)
             if api_key:
