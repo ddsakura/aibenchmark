@@ -4,6 +4,7 @@
 
 - Ollama: `http://127.0.0.1:11434`
 - LM Studio OpenAI-compatible server: `http://127.0.0.1:1234`
+- oMLX OpenAI-compatible server: `http://127.0.0.1:8000`
 
 它會量測：
 
@@ -43,6 +44,17 @@ python3 llm_bench.py --provider lmstudio --model local-model --runs 3 --warmup 1
 ```bash
 python3 llm_bench.py --provider lmstudio --model local-model --base-url http://127.0.0.1:1234
 ```
+
+oMLX:
+
+```bash
+omlx serve --model-dir ~/models
+export OMLX_API_KEY=<your-omlx-api-key>
+curl -H "Authorization: Bearer $OMLX_API_KEY" http://127.0.0.1:8000/v1/models
+python3 llm_bench.py --provider omlx --model MODEL_ID_FROM_OMLX --runs 5 --warmup 1 --label m5-max-128gb
+```
+
+如果 oMLX 顯示的是特定 model id，就把 `MODEL_ID_FROM_OMLX` 換成該名稱。`--base-url` 應填不含 `/v1` 的 root URL，例如 `http://127.0.0.1:8000`。`llm_bench.py` 預設會讀 `OMLX_API_KEY` 或 `OPENAI_API_KEY`，也可以用 `--api-key` 明確傳入；API key 不會寫進 result CSV/JSONL。
 
 ## 兩台 Mac 比較方式
 
@@ -120,6 +132,7 @@ git push
 - 這是 local wall-clock benchmark，不是模型品質 benchmark。
 - 不同模型的 tok/s 不能直接代表能力；大模型、MoE、vision model 的品質和速度 tradeoff 不同。
 - Ollama 的 `output_tok_s` / `prompt_tok_s` 來自 provider 回報，通常比 LM Studio 的估算 token 數更準。
+- LM Studio / oMLX 走 OpenAI-compatible streaming，目前 `output_tokens` 是用文字長度近似估算；跨機器比較同一 provider/model/prompt 仍有參考價值，但不要和 Ollama 的 provider token metrics 直接混為一談。
 - 某些 Gemma 4 模型在目前 Ollama 串流路徑下可能出現 `output_chars=0`、`ttft_s` 空白，但仍有 provider 回報的 token 數與 eval duration。遇到這種情況，tok/s 可作吞吐參考，但 TTFT/可見輸出不應解讀。
 - Vision model 可以用這套 script 測純文字 throughput，但不能代表圖片理解速度或 OCR 品質。
 

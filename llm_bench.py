@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Local LLM benchmark runner for Ollama and LM Studio.
+"""Local LLM benchmark runner for Ollama, LM Studio, and oMLX.
 
 The script intentionally uses only the Python standard library so it can run on
 fresh macOS installs without a dependency step.
@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import os
 import platform
 import statistics
 import subprocess
@@ -57,14 +58,22 @@ class RunSpec:
     base_url: str
     temperature: float
     seed: int | None
+    api_key: str | None
 
 
-def post_json(url: str, payload: dict[str, Any], timeout: int) -> urllib.response.addinfourl:
+def auth_headers(api_key: str | None = None) -> dict[str, str]:
+    headers = {"Content-Type": "application/json"}
+    if api_key:
+        headers["Authorization"] = f"Bearer {api_key}"
+    return headers
+
+
+def post_json(url: str, payload: dict[str, Any], timeout: int, api_key: str | None = None) -> urllib.response.addinfourl:
     data = json.dumps(payload).encode("utf-8")
     request = urllib.request.Request(
         url,
         data=data,
-        headers={"Content-Type": "application/json"},
+        headers=auth_headers(api_key),
         method="POST",
     )
     return urllib.request.urlopen(request, timeout=timeout)
@@ -118,7 +127,7 @@ def run_ollama(spec: RunSpec, prompt: str, max_tokens: int, timeout: int) -> dic
     output = []
     final: dict[str, Any] = {}
 
-    with post_json(f"{spec.base_url.rstrip('/')}/api/generate", payload, timeout) as response:
+    with post_json(f"{spec.base_url.rstrip('/')}/api/generate", payload, timeout, spec.api_key) as response:
         for event in stream_json_lines(response):
             piece = event.get("response", "") or event.get("thinking", "")
             if piece and first_token_at is None:
@@ -150,7 +159,15 @@ def run_ollama(spec: RunSpec, prompt: str, max_tokens: int, timeout: int) -> dic
     }
 
 
-def run_lmstudio(spec: RunSpec, prompt: str, max_tokens: int, timeout: int) -> dict[str, Any]:
+def openai_delta_text(delta: dict[str, Any]) -> str:
+    return "".join(
+        value
+        for key in ["content", "reasoning_content", "reasoning", "thinking"]
+        if isinstance((value := delta.get(key)), str) and value
+    )
+
+
+def run_openai_compatible(spec: RunSpec, prompt: str, max_tokens: int, timeout: int) -> dict[str, Any]:
     payload: dict[str, Any] = {
         "model": spec.model,
         "messages": [{"role": "user", "content": prompt}],
@@ -165,13 +182,13 @@ def run_lmstudio(spec: RunSpec, prompt: str, max_tokens: int, timeout: int) -> d
     first_token_at: float | None = None
     output = []
 
-    with post_json(f"{spec.base_url.rstrip('/')}/v1/chat/completions", payload, timeout) as response:
+    with post_json(f"{spec.base_url.rstrip('/')}/v1/chat/completions", payload, timeout, spec.api_key) as response:
         for event in stream_json_lines(response):
             choices = event.get("choices") or []
             if not choices:
                 continue
             delta = choices[0].get("delta") or {}
-            piece = delta.get("content") or ""
+            piece = openai_delta_text(delta)
             if piece and first_token_at is None:
                 first_token_at = time.perf_counter()
             output.append(piece)
@@ -286,7 +303,7 @@ def write_jsonl(path: Path, rows: list[dict[str, Any]]) -> None:
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Benchmark local LLM performance on macOS.")
-    parser.add_argument("--provider", choices=["ollama", "lmstudio"], required=True)
+    parser.add_argument("--provider", choices=["ollama", "lmstudio", "omlx"], required=True)
     parser.add_argument("--model", required=True, help="Model name as exposed by the provider.")
     parser.add_argument("--base-url", help="Provider base URL.")
     parser.add_argument("--config", type=Path, default=Path("bench_config.json"))
@@ -294,6 +311,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--warmup", type=int, default=1, help="Warmup runs per prompt, excluded from output.")
     parser.add_argument("--temperature", type=float, default=0.0)
     parser.add_argument("--seed", type=int)
+    parser.add_argument("--api-key", help="Bearer token for providers that require auth. Not written to result files.")
+    parser.add_argument(
+        "--api-key-env",
+        default="OMLX_API_KEY,OPENAI_API_KEY",
+        help="Comma-separated env vars to check when --api-key is omitted.",
+    )
     parser.add_argument("--timeout", type=int, default=600)
     parser.add_argument("--out-dir", type=Path, default=Path("results"))
     parser.add_argument("--label", default="", help="Optional machine/run label, e.g. m4pro-48gb.")
@@ -305,8 +328,19 @@ def main() -> int:
     config = load_config(args.config)
     base_url = args.base_url
     if not base_url:
-        base_url = "http://127.0.0.1:11434" if args.provider == "ollama" else "http://127.0.0.1:1234"
-    spec = RunSpec(args.provider, args.model, base_url, args.temperature, args.seed)
+        default_base_urls = {
+            "ollama": "http://127.0.0.1:11434",
+            "lmstudio": "http://127.0.0.1:1234",
+            "omlx": "http://127.0.0.1:8000",
+        }
+        base_url = default_base_urls[args.provider]
+    api_key = args.api_key
+    if not api_key and args.provider == "omlx":
+        for env_name in [name.strip() for name in args.api_key_env.split(",") if name.strip()]:
+            api_key = os.environ.get(env_name)
+            if api_key:
+                break
+    spec = RunSpec(args.provider, args.model, base_url, args.temperature, args.seed, api_key)
 
     args.out_dir.mkdir(parents=True, exist_ok=True)
     timestamp = time.strftime("%Y%m%d-%H%M%S")
@@ -319,7 +353,7 @@ def main() -> int:
     print(f"Machine: {json.dumps(machine_info(), ensure_ascii=False)}")
     print(f"Provider: {args.provider}  Model: {args.model}  Base URL: {base_url}")
 
-    runner = run_ollama if args.provider == "ollama" else run_lmstudio
+    runner = run_ollama if args.provider == "ollama" else run_openai_compatible
     for prompt_case in config["prompts"]:
         name = prompt_case["name"]
         prompt = prompt_case["prompt"]
